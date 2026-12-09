@@ -1,0 +1,101 @@
+! ==============================================================================
+! DISPOSITIVO: R1 (Router Secundario / HSRP Standby)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577 (Prefijo: 5.77.X.X)
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname R1
+! -> Asigna el nombre 'R1' al router.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Desactiva la busqueda DNS por comandos mal escritos.
+
+! --- 2. INTERFAZ PUNTO A PUNTO HACIA R3-DHCP (Tarea 6) ---
+interface GigabitEthernet0/0/0
+! -> Ingresa a la interfaz conectada hacia R3-DHCP.
+ description Enlace P2P hacia R3-DHCP
+! -> Etiqueta descriptiva del enlace.
+ ip address 5.77.75.102 255.255.255.252
+! -> Asigna la segunda IP utilizable de la red 5.77.75.100/30.
+ no shutdown
+! -> Enciende la interfaz fisica.
+exit
+
+! --- 3. ENRUTAMIENTO INTER-VLAN (ROUTER-ON-A-STICK) Y HSRP STANDBY (Tareas 3, 4, 6 y 7) ---
+interface GigabitEthernet0/0/1
+! -> Ingresa a la interfaz fisica conectada al enlace troncal de SW1.
+ description Troncal hacia SW1
+! -> Etiqueta descriptiva del enlace troncal.
+ no shutdown
+! -> Enciende la interfaz fisica padre para habilitar sus subinterfaces.
+exit
+
+interface GigabitEthernet0/0/1.300
+! -> Crea la subinterfaz logica para la VLAN 300 (Docentes/Estudiantes).
+ description VLAN 300 Docentes/Estudiantes
+! -> Descripcion de la subinterfaz.
+ encapsulation dot1Q 300
+! -> Asocia el etiquetado IEEE 802.1Q con el ID de VLAN 300.
+ ip address 5.77.64.2 255.255.248.0
+! -> Asigna la segunda IP utilizable de la red 5.77.64.0/21 segun la Tarea 4.
+ ip helper-address 5.77.75.101
+! -> Reenvia las solicitudes DHCP broadcast de los clientes como unicast hacia R3-DHCP (.101).
+ standby version 2
+! -> Habilita HSRP version 2 (soporta numeros de grupo mayores a 255 como 300, 500 y 999).
+ standby 300 ip 5.77.64.1
+! -> Define la primera IP utilizable (.1) como Gateway virtual compartido con R2.
+ standby 300 priority 100
+! -> Establece prioridad 100 (menor que R2=150) para quedar como router Standby (respaldo).
+ standby 300 preempt
+! -> Permite que el router asuma el rol activo inmediatamente si el router principal falla.
+exit
+
+interface GigabitEthernet0/0/1.500
+! -> Crea la subinterfaz logica para la VLAN 500 (Academicos).
+ description VLAN 500 Academicos
+ encapsulation dot1Q 500
+! -> Asocia el etiquetado 802.1Q con la VLAN 500.
+ ip address 5.77.75.34 255.255.255.224
+! -> Asigna la segunda IP utilizable de la red 5.77.75.32/27 segun la Tarea 4.
+ ip helper-address 5.77.75.101
+! -> Reenvia peticiones DHCP hacia el servidor R3-DHCP.
+ standby version 2
+! -> Habilita HSRP version 2.
+ standby 500 ip 5.77.75.33
+! -> Define la primera IP utilizable (.33) como Gateway virtual para VLAN 500.
+ standby 500 priority 100
+! -> Prioridad 100 (rol Standby).
+ standby 500 preempt
+! -> Habilita apropiacion de rol en caso de caida del activo.
+exit
+
+interface GigabitEthernet0/0/1.999
+! -> Crea la subinterfaz logica para la VLAN 999 (Admin/Nativa).
+ description VLAN 999 Admin/Nativa
+ encapsulation dot1Q 999 native
+! -> Asocia la VLAN 999 como VLAN nativa sin etiqueta en el enlace troncal.
+ ip address 5.77.75.114 255.255.255.240
+! -> Asigna la segunda IP utilizable de la subred administrativa 5.77.75.112/28.
+ standby version 2
+! -> Habilita HSRP version 2.
+ standby 999 ip 5.77.75.113
+! -> Define la primera IP utilizable (.113) como Gateway virtual de VLAN 999.
+ standby 999 priority 100
+! -> Prioridad 100 (rol Standby).
+ standby 999 preempt
+! -> Habilita apropiacion de rol.
+exit
+
+! --- 4. ENRUTAMIENTO ESTATICO (Tareas 9 y 10) ---
+ip route 0.0.0.0 0.0.0.0 5.77.75.101
+! -> Ruta estatica predeterminada enviando todo el trafico hacia R3-DHCP para llegar a SMC1 e Internet.
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.

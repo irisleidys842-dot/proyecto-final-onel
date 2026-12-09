@@ -1,0 +1,44 @@
+! ==============================================================================
+! DISPOSITIVO: ISP (Simulador de Internet / Servidor DNS Publico Google)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577 (Prefijo: 5.77.X.X)
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname ISP
+! -> Asigna el nombre 'ISP' al router.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Desactiva resolucion DNS de comandos erroneos.
+
+! --- 2. INTERFACES PUBLICAS (Tarea 6) ---
+interface GigabitEthernet0/0/0
+! -> Ingresa a la interfaz conectada hacia R3-DHCP.
+ description Enlace WAN hacia R3-DHCP
+ ip address 209.165.200.226 255.255.255.248
+! -> Asigna la segunda IP utilizable de la red WAN 209.165.200.224/29.
+ no shutdown
+! -> Enciende la interfaz.
+exit
+
+interface GigabitEthernet0/0/1
+! -> Ingresa a la interfaz conectada hacia Server-PT Google.
+ description Red Server-PT Google
+ ip address 8.8.8.1 255.255.255.0
+! -> Asigna el Gateway .1 de la red 8.8.8.0/24.
+ no shutdown
+! -> Enciende la interfaz.
+exit
+
+! --- 3. ENRUTAMIENTO DE RETORNO (Tarea 9) ---
+ip route 5.77.64.0 255.255.240.0 209.165.200.225
+! -> Ruta estatica sumarizada (/20) que devuelve todo el trafico dirigido a tus subredes (5.77.64.0 a 5.77.79.255) hacia R3-DHCP (.225).
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.

@@ -1,0 +1,98 @@
+! ==============================================================================
+! DISPOSITIVO: R2 (Router Principal / HSRP Activo)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577 (Prefijo: 5.77.X.X)
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname R2
+! -> Asigna el nombre 'R2' al router.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Evita busquedas DNS por errores de tipeo.
+
+! --- 2. INTERFAZ PUNTO A PUNTO HACIA R3-DHCP (Tarea 6) ---
+interface GigabitEthernet0/1/0
+! -> Ingresa a la interfaz conectada hacia R3-DHCP.
+ description Enlace P2P hacia R3-DHCP
+ ip address 5.77.75.106 255.255.255.252
+! -> Asigna la segunda IP utilizable de la red 5.77.75.104/30.
+ no shutdown
+! -> Enciende la interfaz fisica.
+exit
+
+! --- 3. ENRUTAMIENTO INTER-VLAN (ROUTER-ON-A-STICK) Y HSRP ACTIVO (Tareas 3, 4, 6 y 7) ---
+interface GigabitEthernet0/0/0
+! -> Ingresa a la interfaz fisica conectada al enlace troncal de SW2.
+ description Troncal hacia SW2
+ no shutdown
+! -> Enciende la interfaz fisica padre.
+exit
+
+interface GigabitEthernet0/0/0.300
+! -> Crea la subinterfaz para VLAN 300 (Docentes/Estudiantes).
+ description VLAN 300 Docentes/Estudiantes
+ encapsulation dot1Q 300
+! -> Asocia el etiquetado 802.1Q con la VLAN 300.
+ ip address 5.77.64.3 255.255.248.0
+! -> Asigna la tercera IP utilizable (.3) de 5.77.64.0/21 segun la Tarea 4.
+ ip helper-address 5.77.75.105
+! -> Reenvia peticiones DHCP hacia R3-DHCP (.105).
+ standby version 2
+! -> Habilita HSRP version 2 para soportar grupos mayores a 255.
+ standby 300 ip 5.77.64.1
+! -> Define la primera IP utilizable (.1) como Gateway virtual.
+ standby 300 priority 150
+! -> Asigna prioridad 150 (mayor a 100) para garantizar que R2 sea el Router Activo (Tarea 4).
+ standby 300 preempt
+! -> Permite que R2 recupere el rol Activo automaticamente tras reiniciarse.
+exit
+
+interface GigabitEthernet0/0/0.500
+! -> Crea la subinterfaz para VLAN 500 (Academicos).
+ description VLAN 500 Academicos
+ encapsulation dot1Q 500
+! -> Asocia el etiquetado 802.1Q con la VLAN 500.
+ ip address 5.77.75.35 255.255.255.224
+! -> Asigna la tercera IP utilizable (.35) de 5.77.75.32/27 segun la Tarea 4.
+ ip helper-address 5.77.75.105
+! -> Reenvia peticiones DHCP hacia R3-DHCP.
+ standby version 2
+! -> Habilita HSRP version 2.
+ standby 500 ip 5.77.75.33
+! -> Define la primera IP utilizable (.33) como Gateway virtual.
+ standby 500 priority 150
+! -> Prioridad 150 para rol de Router Activo.
+ standby 500 preempt
+! -> Habilita recuperacion automatica de rol Activo.
+exit
+
+interface GigabitEthernet0/0/0.999
+! -> Crea la subinterfaz para VLAN 999 (Admin/Nativa).
+ description VLAN 999 Admin/Nativa
+ encapsulation dot1Q 999 native
+! -> Asocia la VLAN 999 como nativa sin etiqueta en el troncal.
+ ip address 5.77.75.115 255.255.255.240
+! -> Asigna la tercera IP utilizable (.115) de la subred administrativa 5.77.75.112/28.
+ standby version 2
+! -> Habilita HSRP version 2.
+ standby 999 ip 5.77.75.113
+! -> Define la primera IP utilizable (.113) como Gateway virtual.
+ standby 999 priority 150
+! -> Prioridad 150 para rol de Router Activo.
+ standby 999 preempt
+! -> Habilita recuperacion automatica de rol Activo.
+exit
+
+! --- 4. ENRUTAMIENTO ESTATICO (Tareas 9 y 10) ---
+ip route 0.0.0.0 0.0.0.0 5.77.75.105
+! -> Ruta estatica predeterminada hacia R3-DHCP para alcanzar SMC1 e Internet.
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.

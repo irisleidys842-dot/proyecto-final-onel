@@ -1,0 +1,126 @@
+! ==============================================================================
+! DISPOSITIVO: SW2 (Switch Acceso Izquierda Abajo - Puente Raiz STP / Conectado a R2)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname SW2
+! -> Asigna el nombre 'SW2' al switch.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Desactiva busquedas DNS por comandos mal escritos.
+
+! --- 2. CREACION DE VLANS (Tarea 2) ---
+vlan 300
+ name Docentes_Estudiantes
+! -> Crea la VLAN 300.
+vlan 500
+ name Academicos
+! -> Crea la VLAN 500.
+vlan 999
+ name Admin_Nativa
+! -> Crea la VLAN 999.
+exit
+
+! --- 3. PUENTE RAIZ STP PARA VLANS 300, 500 Y 999 (Tarea 5) ---
+spanning-tree mode rapid-pvst
+! -> Configura Rapid PVST+ para convergencia rapida de Spanning Tree por VLAN.
+spanning-tree vlan 300,500,999 root primary
+! -> Establece a SW2 como Puente Raiz (Root Bridge) primario para las VLANs 300, 500 y 999 (Tarea 5).
+
+! --- 4. ETHERCHANNEL 1 (LACP) HACIA SW1 (Tareas 8 y 13) ---
+interface range FastEthernet0/23 - 24
+! -> Selecciona los puertos interconectados con SW1.
+ switchport mode trunk
+! -> Configura modo troncal.
+ switchport trunk native vlan 999
+! -> Asigna VLAN 999 como nativa.
+ switchport trunk allowed vlan 300,500,999
+! -> Permite solo las VLANs 300, 500 y 999.
+ switchport nonegotiate
+! -> Desactiva DTP contra ataques de VLAN.
+ channel-group 1 mode active
+! -> Agrupa los puertos en EtherChannel grupo 1 con LACP activo (Tarea 8).
+ no shutdown
+exit
+
+interface Port-channel1
+! -> Ingresa a la interfaz logica Port-channel 1.
+ description EtherChannel LACP hacia SW1
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 300,500,999
+ switchport nonegotiate
+ ip dhcp snooping trust
+! -> Confia en mensajes DHCP del enlace entre switches.
+ ip arp inspection trust
+! -> Confia en paquetes ARP del enlace entre switches.
+exit
+
+! --- 5. ENLACE TRONCAL HACIA ROUTER R2 (Tarea 13) ---
+interface GigabitEthernet0/1
+! -> Ingresa al puerto conectado hacia R2.
+ description Troncal hacia R2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 300,500,999
+ switchport nonegotiate
+! -> Desactiva DTP.
+ ip dhcp snooping trust
+! -> Permite respuestas DHCP desde R2.
+ ip arp inspection trust
+! -> Confia en paquetes ARP desde R2.
+ no shutdown
+exit
+
+! --- 6. PUERTO DE ACCESO CON SEGURIDAD DE PUERTOS Y STP (Tareas 2, 13 y 14) ---
+interface FastEthernet0/6
+! -> Ingresa al puerto de acceso de PC-PT Docente (si en tu pkt esta en Fa0/5, aplica esto en Fa0/5).
+ description PC-PT Docente (VLAN 300)
+ switchport mode access
+! -> Configura el puerto en modo acceso.
+ switchport access vlan 300
+! -> Asigna el puerto a la VLAN 300 (Docentes/Estudiantes).
+ switchport port-security
+! -> Activa Port-Security.
+ switchport port-security maximum 2
+! -> Permite un maximo de 2 direcciones MAC (Tarea 14).
+ switchport port-security violation shutdown
+! -> Apaga el puerto si se viola el limite de MACs (Tarea 14).
+ switchport port-security mac-address sticky
+! -> Registra dinamicamente las direcciones MAC permitidas.
+ spanning-tree portfast
+! -> Habilita PortFast para conexion inmediata del host.
+ spanning-tree bpduguard enable
+! -> Habilita BPDU Guard contra ataques STP en puertos de usuario (Tarea 13).
+ no shutdown
+exit
+
+! --- 7. SEGURIDAD DE CAPA 2 Y APAGADO DE PUERTOS LIBRES (Tareas 13 y 14) ---
+ip dhcp snooping
+! -> Activa DHCP Snooping globalmente.
+ip dhcp snooping vlan 300,500
+! -> Protege contra DHCP falsos en VLANs 300 y 500.
+no ip dhcp snooping information option
+! -> Evita interferencias con ip helper-address.
+ip arp inspection vlan 300,500
+! -> Activa Dynamic ARP Inspection contra suplantacion ARP.
+
+interface range FastEthernet0/1 - 5, FastEthernet0/7 - 22, GigabitEthernet0/2
+! -> Selecciona todos los puertos sin uso.
+ switchport mode access
+ switchport access vlan 999
+! -> Aisla puertos libres en VLAN 999.
+ shutdown
+! -> Apaga administrativamente los puertos sin uso.
+exit
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.

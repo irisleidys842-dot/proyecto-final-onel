@@ -1,0 +1,198 @@
+! ==============================================================================
+! DISPOSITIVO: SMC1 (Switch Multicapa Cisco 3650 - Enrutamiento Inter-VLAN y SSH)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577 (Prefijo: 5.77.X.X)
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. HOSTNAME, BANNER Y ACCESO EXCLUSIVO SSH (Tarea 1) ---
+hostname SMC1
+! -> Asigna el nombre 'SMC1' al switch multicapa.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el banner de advertencia con tu nombre completo y matricula.
+ip domain-name itla.edu.do
+! -> Define el nombre de dominio requerido para generar las llaves criptograficas RSA.
+crypto key generate rsa modulus 1024
+! -> Genera el par de llaves RSA de 1024 bits para cifrar las sesiones SSH.
+ip ssh version 2
+! -> Fuerza el uso de SSH version 2 (mas seguro que la version 1).
+
+username Admin secret Cisco123
+! -> Crea el usuario local 'Admin' con contrasena cifrada (MD5/Type 5) 'Cisco123'.
+username 2026-0577 secret Cisco123
+! -> Crea el usuario local con tu matricula '2026-0577' y contrasena cifrada 'Cisco123'.
+
+line console 0
+! -> Entra a la configuracion del puerto de consola fisica (Tarea 13: control de acceso).
+ login local
+! -> Exige autenticacion con los usuarios locales configurados.
+ logging synchronous
+! -> Evita que los mensajes de consola interrumpan lo que estas escribiendo.
+exit
+
+line vty 0 15
+! -> Entra a las 16 lineas virtuales de acceso remoto.
+ transport input ssh
+! -> Bloquea Telnet y permite UNICAMENTE conexiones cifradas por SSH (Tarea 1).
+ login local
+! -> Exige autenticacion con la base de datos local de usuarios.
+exit
+
+! --- 2. HABILITAR ENRUTAMIENTO CAPA 3 ---
+ip routing
+! -> Activa el motor de enrutamiento IPv4 en el switch multicapa para comunicar las VLANs.
+
+! --- 3. CREACION DE VLANS (Tarea 2) ---
+vlan 2
+ name Servidores
+! -> Crea la VLAN 2 y le asigna el nombre 'Servidores'.
+vlan 3
+ name Empleados
+! -> Crea la VLAN 3 y le asigna el nombre 'Empleados'.
+vlan 4
+ name Finanzas
+! -> Crea la VLAN 4 y le asigna el nombre 'Finanzas'.
+vlan 5
+ name TI
+! -> Crea la VLAN 5 y le asigna el nombre 'TI'.
+vlan 6
+ name WIFI
+! -> Crea la VLAN 6 y le asigna el nombre 'WIFI'.
+vlan 7
+ name Nativa
+! -> Crea la VLAN 7 para trafico nativo de enlaces troncales.
+exit
+
+! --- 4. INTERFACES VIRTUALES (SVI) + IP HELPER PARA DHCP (Tareas 3, 6 y 7) ---
+interface Vlan2
+! -> Crea la interfaz virtual SVI que funcionara como Gateway de la VLAN 2.
+ description Gateway Servidores
+ ip address 5.77.74.129 255.255.255.128
+! -> Asigna la primera IP utilizable de 5.77.74.128/25.
+ ip helper-address 5.77.75.97
+! -> Reenvia peticiones DHCP broadcast hacia el servidor central R3-DHCP (.97).
+ no shutdown
+! -> Activa la interfaz virtual.
+exit
+
+interface Vlan3
+! -> Crea la SVI Gateway para la VLAN 3.
+ description Gateway Empleados
+ ip address 5.77.74.1 255.255.255.128
+! -> Asigna la primera IP utilizable de 5.77.74.0/25.
+ ip helper-address 5.77.75.97
+! -> Reenvia peticiones DHCP hacia R3-DHCP.
+ no shutdown
+exit
+
+interface Vlan4
+! -> Crea la SVI Gateway para la VLAN 4.
+ description Gateway Finanzas
+ ip address 5.77.75.1 255.255.255.224
+! -> Asigna la primera IP utilizable de 5.77.75.0/27.
+ ip helper-address 5.77.75.97
+! -> Reenvia peticiones DHCP hacia R3-DHCP.
+ no shutdown
+exit
+
+interface Vlan5
+! -> Crea la SVI Gateway para la VLAN 5.
+ description Gateway TI
+ ip address 5.77.75.65 255.255.255.224
+! -> Asigna la primera IP utilizable de 5.77.75.64/27.
+ ip helper-address 5.77.75.97
+! -> Reenvia peticiones DHCP hacia R3-DHCP.
+ no shutdown
+exit
+
+interface Vlan6
+! -> Crea la SVI Gateway para la VLAN 6 (WIFI).
+ description Gateway WIFI
+ ip address 5.77.72.1 255.255.254.0
+! -> Asigna la primera IP utilizable de 5.77.72.0/23.
+ ip helper-address 5.77.75.97
+! -> Reenvia peticiones DHCP hacia R3-DHCP (para APs y clientes Wi-Fi).
+ no shutdown
+exit
+
+! --- 5. PUERTO ENRUTADO HACIA R3-DHCP (Tarea 6) ---
+interface GigabitEthernet1/1/1
+! -> Ingresa al puerto conectado hacia el router R3-DHCP.
+ no switchport
+! -> Convierte el puerto de Capa 2 (switch) a Capa 3 (enrutado) para asignarle una IP directa.
+ description Enlace P2P hacia R3-DHCP
+ ip address 5.77.75.98 255.255.255.252
+! -> Asigna la segunda IP utilizable de 5.77.75.96/30.
+ no shutdown
+exit
+
+! --- 6. ETHERCHANNEL 2 (LACP) HACIA SW3 Y TRONCAL HACIA SW4 (Tareas 8 y 13) ---
+interface range GigabitEthernet1/0/22 - 23
+! -> Selecciona ambos puertos fisicos que conectan con SW3.
+ switchport trunk encapsulation dot1q
+! -> Define el encapsulamiento troncal estandar 802.1Q.
+ switchport mode trunk
+! -> Fuerza los puertos a modo troncal permanente.
+ switchport trunk native vlan 7
+! -> Establece la VLAN 7 como nativa para mitigar ataques de VLAN hopping.
+ switchport trunk allowed vlan 2-7
+! -> Restringe el paso unicamente a las VLANs 2 a la 7.
+ switchport nonegotiate
+! -> Desactiva DTP (Dynamic Trunking Protocol) para prevenir ataques de negociacion de troncal.
+ channel-group 2 mode active
+! -> Agrupa ambos puertos en el EtherChannel 2 usando protocolo LACP en modo activo.
+ no shutdown
+exit
+
+interface Port-channel2
+! -> Ingresa a la interfaz logica agregada Port-channel 2.
+ description EtherChannel LACP hacia SW3
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 2-7
+ switchport nonegotiate
+ ip dhcp snooping trust
+! -> Marca el enlace hacia SW3 como puerto confiable para mensajes de respuesta DHCP.
+ ip arp inspection trust
+! -> Marca el enlace como confiable para Dynamic ARP Inspection (DAI).
+exit
+
+interface GigabitEthernet1/0/24
+! -> Ingresa al puerto conectado hacia el switch SW4 (zona inalambrica).
+ description Enlace Troncal hacia SW4 (WLC/APs)
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 6,7
+! -> Permite unicamente la VLAN 6 (WIFI) y la VLAN 7 (Nativa).
+ switchport nonegotiate
+! -> Desactiva DTP contra ataques de VLAN.
+ ip dhcp snooping trust
+! -> Confia en el trafico DHCP proveniente de SW4.
+ ip arp inspection trust
+! -> Confia en los paquetes ARP provenientes del enlace troncal.
+ no shutdown
+exit
+
+! --- 7. SEGURIDAD DE CAPA 2: DHCP SNOOPING Y DAI (Tarea 13) ---
+ip dhcp snooping
+! -> Activa globalmente la inspeccion DHCP para bloquear servidores DHCP falsos (Rogue DHCP).
+ip dhcp snooping vlan 2-6
+! -> Aplica DHCP Snooping en las VLANs de usuarios y servidores (2 a 6).
+no ip dhcp snooping information option
+! -> Desactiva la insercion de Opcion 82 para evitar que R3-DHCP descarte paquetes DHCP reenviados.
+
+ip arp inspection vlan 2-6
+! -> Activa Dynamic ARP Inspection (DAI) en VLANs 2 a 6 para prevenir ataques ARP Spoofing/Poisoning.
+
+! --- 8. ENRUTAMIENTO ESTATICO (Tareas 9 y 10) ---
+ip route 0.0.0.0 0.0.0.0 5.77.75.97
+! -> Ruta predeterminada enviando todo el trafico hacia R3-DHCP (.97) para alcanzar VLANs 300/500 e Internet.
+
+end
+write memory
+! -> Guarda toda la configuracion en memoria permanente.

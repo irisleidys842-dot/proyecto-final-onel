@@ -1,0 +1,158 @@
+! ==============================================================================
+! DISPOSITIVO: SW3 (Switch Acceso Servidores y Departamentos - Conectado a SMC1)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname SW3
+! -> Asigna el nombre 'SW3' al switch.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Desactiva busquedas DNS por comandos erroneos.
+
+! --- 2. CREACION DE VLANS (Tarea 2) ---
+vlan 2
+ name Servidores
+! -> Crea la VLAN 2.
+vlan 3
+ name Empleados
+! -> Crea la VLAN 3.
+vlan 4
+ name Finanzas
+! -> Crea la VLAN 4.
+vlan 5
+ name TI
+! -> Crea la VLAN 5.
+vlan 6
+ name WIFI
+! -> Crea la VLAN 6.
+vlan 7
+ name Nativa
+! -> Crea la VLAN 7 (Nativa).
+exit
+
+! --- 3. ETHERCHANNEL 2 (LACP) HACIA SMC1 (Tareas 8 y 13) ---
+interface range GigabitEthernet0/1 - 2
+! -> Selecciona ambos puertos Gigabit conectados hacia SMC1.
+ switchport mode trunk
+! -> Configura los puertos en modo troncal.
+ switchport trunk native vlan 7
+! -> Establece la VLAN 7 como nativa.
+ switchport trunk allowed vlan 2-7
+! -> Permite unicamente el trafico de las VLANs 2 a 7.
+ switchport nonegotiate
+! -> Desactiva DTP contra ataques de VLAN.
+ channel-group 2 mode active
+! -> Agrupa los enlaces en EtherChannel grupo 2 con LACP activo (Tarea 8).
+ no shutdown
+exit
+
+interface Port-channel2
+! -> Ingresa a la interfaz logica Port-channel 2.
+ description EtherChannel LACP hacia SMC1
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 2-7
+ switchport nonegotiate
+ ip dhcp snooping trust
+! -> Marca el enlace hacia SMC1 como confiable para respuestas DHCP.
+ ip arp inspection trust
+! -> Marca el enlace como confiable para Dynamic ARP Inspection.
+exit
+
+! --- 4. PUERTOS DE ACCESO POR VLAN CON PORT-SECURITY Y BPDU GUARD (Tareas 2, 13 y 14) ---
+interface range FastEthernet0/1 - 3
+! -> Selecciona los puertos Fa0/1 a Fa0/3 asignados a Servidores segun la tabla.
+ description VLAN 2 Servidores (MAIL, DNS/WEB, INTRANET)
+ switchport mode access
+! -> Fija modo acceso.
+ switchport access vlan 2
+! -> Asigna a VLAN 2.
+ switchport port-security
+! -> Habilita Port-Security.
+ switchport port-security maximum 2
+! -> Maximo 2 MACs permitidas por puerto (Tarea 14).
+ switchport port-security violation shutdown
+! -> Apaga el puerto ante una violacion de seguridad (Tarea 14).
+ switchport port-security mac-address sticky
+! -> Aprende dinamicamente las MACs permitidas.
+ spanning-tree portfast
+! -> Habilita PortFast.
+ spanning-tree bpduguard enable
+! -> Habilita BPDU Guard contra ataques STP (Tarea 13).
+ no shutdown
+exit
+
+interface range FastEthernet0/4 - 8
+! -> Selecciona los puertos Fa0/4 a Fa0/8 asignados a Empleados segun la tabla.
+ description VLAN 3 Empleados
+ switchport mode access
+ switchport access vlan 3
+! -> Asigna a VLAN 3.
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation shutdown
+ switchport port-security mac-address sticky
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+exit
+
+interface range FastEthernet0/9 - 11
+! -> Selecciona los puertos Fa0/9 a Fa0/11 asignados a Finanzas segun la tabla.
+ description VLAN 4 Finanzas
+ switchport mode access
+ switchport access vlan 4
+! -> Asigna a VLAN 4.
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation shutdown
+ switchport port-security mac-address sticky
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+exit
+
+interface range FastEthernet0/12 - 13
+! -> Selecciona los puertos Fa0/12 a Fa0/13 asignados a TI segun la tabla.
+ description VLAN 5 TI
+ switchport mode access
+ switchport access vlan 5
+! -> Asigna a VLAN 5.
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation shutdown
+ switchport port-security mac-address sticky
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+exit
+
+! --- 5. SEGURIDAD DE CAPA 2 Y APAGADO DE PUERTOS LIBRES (Tareas 13 y 14) ---
+ip dhcp snooping
+! -> Activa DHCP Snooping contra ataques DHCP.
+ip dhcp snooping vlan 2-5
+! -> Protege las VLANs 2 a 5 contra servidores DHCP no autorizados.
+no ip dhcp snooping information option
+! -> Evita conflictos con ip helper-address.
+ip arp inspection vlan 2-5
+! -> Activa Dynamic ARP Inspection contra ataques ARP Spoofing.
+
+interface range FastEthernet0/14 - 24
+! -> Selecciona los puertos restantes que no se utilizan.
+ switchport mode access
+ switchport access vlan 7
+! -> Los aisla en VLAN 7.
+ shutdown
+! -> Apaga administrativamente los puertos sin uso.
+exit
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.

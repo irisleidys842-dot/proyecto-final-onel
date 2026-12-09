@@ -1,0 +1,110 @@
+! ==============================================================================
+! DISPOSITIVO: SW4 (Switch Acceso Inalambrico - Conectado a SMC1, WLC y APs)
+! ESTUDIANTE: Iris Leidy Familia Manon | MATRICULA: 2026-0577
+! ==============================================================================
+
+enable
+! -> Entra al modo EXEC privilegiado.
+configure terminal
+! -> Entra al modo de configuracion global.
+
+! --- 1. CONFIGURACION BASICA (Tarea 1) ---
+hostname SW4
+! -> Asigna el nombre 'SW4' al switch.
+banner motd # ACCESO RESTRINGIDO - Iris Leidy Familia Manon - 2026-0577 #
+! -> Configura el mensaje de advertencia con tu nombre completo y matricula.
+no ip domain-lookup
+! -> Desactiva busquedas DNS por comandos mal escritos.
+
+! --- 2. CREACION DE VLANS (Tarea 2) ---
+vlan 6
+ name WIFI
+! -> Crea la VLAN 6 para el trafico inalambrico (WLC y APs).
+vlan 7
+ name Nativa
+! -> Crea la VLAN 7 (Nativa).
+exit
+
+! --- 3. ENLACE TRONCAL HACIA SMC1 (Tarea 13) ---
+interface GigabitEthernet0/1
+! -> Ingresa al puerto conectado hacia el switch multicapa SMC1.
+ description Troncal hacia SMC1
+ switchport mode trunk
+! -> Configura modo troncal.
+ switchport trunk native vlan 7
+! -> Define VLAN 7 como nativa.
+ switchport trunk allowed vlan 6,7
+! -> Permite unicamente VLAN 6 y VLAN 7.
+ switchport nonegotiate
+! -> Desactiva DTP contra ataques de VLAN.
+ ip dhcp snooping trust
+! -> Confia en respuestas DHCP provenientes de SMC1/R3-DHCP.
+ ip arp inspection trust
+! -> Confia en paquetes ARP provenientes de SMC1.
+ no shutdown
+exit
+
+! --- 4. PUERTO HACIA CONTROLADOR WLC-3504 ---
+interface GigabitEthernet0/2
+! -> Ingresa al puerto conectado hacia el controlador inalambrico WLC-3504.
+ description Conexion hacia WLC-3504
+ switchport mode trunk
+! -> Configura modo troncal para transportar trafico de gestion y SSIDs.
+ switchport trunk native vlan 6
+! -> Define VLAN 6 como nativa para la interfaz Management del WLC (5.77.72.5).
+ switchport trunk allowed vlan 6,7
+! -> Permite VLAN 6 y VLAN 7.
+ switchport nonegotiate
+! -> Desactiva DTP.
+ ip dhcp snooping trust
+! -> Confia en el trafico DHCP gestionado por el WLC.
+ ip arp inspection trust
+! -> Confia en el trafico ARP del WLC.
+ no shutdown
+exit
+
+! --- 5. PUERTOS DE ACCESO PARA ACCESS POINTS (Tareas 2, 13 y 14) ---
+interface range FastEthernet0/2 - 3
+! -> Selecciona los puertos donde se conectan AP-BIBLIOTECA (Fa0/2) y AP-LOBBY (Fa0/3).
+ description Access Points AP-BIBLIOTECA y AP-LOBBY (VLAN 6)
+ switchport mode access
+! -> Configura los puertos en modo acceso (los APs ligeros LAP-3702i usan tuneles CAPWAP sobre VLAN 6).
+ switchport access vlan 6
+! -> Asigna los puertos a la VLAN 6 (WIFI) para que reciban IP por DHCP en 5.77.72.0/23.
+ switchport port-security
+! -> Activa Port-Security.
+ switchport port-security maximum 2
+! -> Maximo 2 direcciones MAC permitidas por puerto (Tarea 14).
+ switchport port-security violation shutdown
+! -> Apaga el puerto ante una violacion de seguridad (Tarea 14).
+ switchport port-security mac-address sticky
+! -> Registra dinamicamente la MAC del Access Point.
+ spanning-tree portfast
+! -> Habilita PortFast para conexion inmediata.
+ spanning-tree bpduguard enable
+! -> Habilita BPDU Guard contra ataques STP (Tarea 13).
+ no shutdown
+exit
+
+! --- 6. SEGURIDAD DE CAPA 2 Y APAGADO DE PUERTOS LIBRES (Tareas 13 y 14) ---
+ip dhcp snooping
+! -> Activa DHCP Snooping globalmente.
+ip dhcp snooping vlan 6
+! -> Protege la VLAN 6 contra servidores DHCP falsos.
+no ip dhcp snooping information option
+! -> Evita conflictos con ip helper-address.
+ip arp inspection vlan 6
+! -> Activa Dynamic ARP Inspection contra ataques ARP en VLAN 6.
+
+interface range FastEthernet0/1, FastEthernet0/4 - 24
+! -> Selecciona todos los puertos no utilizados en SW4.
+ switchport mode access
+ switchport access vlan 7
+! -> Los aisla en VLAN 7.
+ shutdown
+! -> Apaga administrativamente los puertos libres.
+exit
+
+end
+write memory
+! -> Guarda la configuracion en memoria permanente.
